@@ -625,9 +625,16 @@ def dll_candidates(steam_path: str | None, explicit: str | None) -> list[tuple[s
         common = os.path.join(lib, "steamapps", "common")
         if not os.path.isdir(common):
             continue
-        raw.extend((d, "游戏目录") for d in glob.glob(os.path.join(common, "*", "steam_api64.dll")))
-        raw.extend((d, "游戏目录") for d in glob.glob(os.path.join(common, "*", "*", "steam_api64.dll")))
-        raw.extend((d, "游戏目录") for d in glob.glob(os.path.join(common, "*", "*", "*", "steam_api64.dll")))
+        # 递归找：不同引擎把 steam_api64.dll 放在各种深度的子目录里（有的在 www/lib，
+        # 有的在 xxx_Data/Plugins），固定层级会漏，所以按深度上限遍历。
+        for dirpath, dirnames, filenames in os.walk(common):
+            depth = dirpath[len(common):].count(os.sep)
+            if depth >= 6:
+                dirnames[:] = []
+                continue
+            for fn in filenames:
+                if fn.lower() == "steam_api64.dll":
+                    raw.append((os.path.join(dirpath, fn), "游戏目录"))
 
     seen: set[str] = set()
     good: list[tuple[str, str]] = []
@@ -1762,7 +1769,7 @@ def main(argv: list[str] | None = None) -> int:
     # 逐个试：有的游戏自带的是精简版 DLL，初始化不了就自动换下一个
     steam = None
     dll_errors: list[str] = []
-    for path, label in candidates[:6]:
+    for path, label in candidates[:10]:
         try:
             probe = SteamStats(path, appid)
             probe.start()
@@ -1776,7 +1783,7 @@ def main(argv: list[str] | None = None) -> int:
         break
     if steam is None:
         fail(
-            "这些 DLL 都初始化不了：\n" + "\n".join("  · " + e for e in dll_errors[:4])
+            "这些 DLL 都初始化不了（试过 %d 个）：\n" % len(dll_errors) + "\n".join("  · " + e for e in dll_errors[:6])
             + "\n  用 --dll 手动指一个能用的（别的游戏的 steam_api64.dll 通常可以）"
         )
         return 1
