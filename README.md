@@ -1,5 +1,18 @@
 # steam_ach —— Steam 成就直通工具
 
+## 最快用法：下载 exe，双击就用
+
+不想折腾 Python？到 [Releases](https://github.com/ahuang-huang/steam-ach/releases) 下载 `steam_ach.exe`，双击打开向导（单文件，约 10MB，无需安装）。
+
+```
+steam_ach.exe 恶魔轮盘 --list
+steam_ach.exe 恶魔轮盘 --unlock "3,7,9"
+```
+
+首次运行会在 exe 同目录生成 `steam_ach_dll.txt`（记住可用的接口 DLL），删掉无妨。
+
+---
+
 输入 **游戏名 + 成就名**（中文、英文都行），直接点亮 Steam 成就。不用开游戏、不用改存档。
 支持**一次刷多个**：`1,3,5` / `1-5` / `all` 都行。
 
