@@ -569,13 +569,18 @@ def dll_cache_path() -> str:
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), DLL_CACHE_NAME)
 
 
+INIT_NAMES = ("SteamAPI_Init", "SteamAPI_InitSafe")   # 新版 SDK 有 Init，部分游戏自带的是 InitSafe
+
+
 def dll_symbol_problem(path: str) -> str:
     """检查这个 DLL 缺什么关键导出。返回空串表示可用。"""
     try:
         dll = ctypes.WinDLL(path)
     except OSError as e:
         return f"加载失败（{e}）"
-    for name in ("SteamAPI_Init", "SteamAPI_Shutdown", "SteamAPI_RunCallbacks"):
+    if not any(hasattr(dll, n) for n in INIT_NAMES):
+        return "缺 SteamAPI_Init / SteamAPI_InitSafe"
+    for name in ("SteamAPI_Shutdown", "SteamAPI_RunCallbacks"):
         if not hasattr(dll, name):
             return f"缺 {name}"
     accessors = getattr(SteamStats, "STATS_ACCESSORS", ())
@@ -609,7 +614,9 @@ def dll_candidates(steam_path: str | None, explicit: str | None) -> list[tuple[s
         except OSError:
             pass
 
-    here = os.path.dirname(os.path.abspath(__file__))
+    # 打包成 exe 后 __file__ 指向临时解包目录，改用 exe 所在目录（缓存文件要留在用户手边）
+    here = (os.path.dirname(os.path.abspath(sys.executable))
+            if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__)))
     for base, label in ((here, "脚本目录"), (os.getcwd(), "当前目录")):
         p = os.path.join(base, "steam_api64.dll")
         if os.path.isfile(p):
@@ -1178,12 +1185,22 @@ class SteamStats:
             raise SteamError(f"加载 {self.dll_path} 失败：{e}") from e
 
         self._bind_core()
-        with _mute_stderr():
-            inited = bool(self.dll.SteamAPI_Init())
+        inited = False
+        used = None
+        for nm in INIT_NAMES:
+            fn = getattr(self.dll, nm, None)
+            if fn is None:
+                continue
+            with _mute_stderr():
+                ok = bool(fn())
+            if ok:
+                inited, used = True, nm
+                break
+        self._init_used = used
         if not inited:
             self.stop()
             raise SteamError(
-                "SteamAPI_Init() 失败。常见原因：\n"
+                "SteamAPI_Init / SteamAPI_InitSafe 都失败了。常见原因：\n"
                 "  · Steam 客户端没运行 / 没登录\n"
                 "  · 用了 32 位的 steam_api.dll 或 32 位 Python\n"
                 "  · 被杀毒软件拦截了 DLL 注入\n"
@@ -1224,8 +1241,11 @@ class SteamStats:
     # -- 绑定 -------------------------------------------------------------
     def _bind_core(self) -> None:
         d = self.dll
-        d.SteamAPI_Init.restype = ctypes.c_bool
-        d.SteamAPI_Init.argtypes = []
+        for nm in INIT_NAMES:
+            fn = getattr(d, nm, None)
+            if fn is not None:
+                fn.restype = ctypes.c_bool
+                fn.argtypes = []
         d.SteamAPI_Shutdown.restype = None
         d.SteamAPI_Shutdown.argtypes = []
         d.SteamAPI_RunCallbacks.restype = None
@@ -1690,12 +1710,46 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--search", metavar="关键词", help="在 Steam 商店搜索游戏，返回 AppID")
     p.add_argument("--dll-info", action="store_true", help="显示将要使用的 steam_api64.dll")
     p.add_argument("--self-test", action="store_true", help="环境自检：输入/输出/编码/DLL")
+    p.add_argument("--wizard", action="store_true", help="交互向导（双击 exe 时的默认行为）")
     return p
+
+
+def run_wizard() -> int:
+    """双击 exe / 不带参数时的交互流程：问游戏 → 列成就 → 问成就 → 执行。"""
+    print()
+    print(bold("  Steam 成就直通 —— 交互向导"))
+    print("  回车直接退出；成就支持 3,7,9 / 1-5 / all")
+    print()
+    try:
+        game = input("  游戏名或 AppID：").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return 0
+    if not game:
+        return 0
+    rc = main([game, "--list"])
+    if rc != 0:
+        return rc
+    print()
+    try:
+        ach = input("  要解锁哪些成就（回车退出）：").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return 0
+    if not ach:
+        return 0
+    if ach.lower() in ("all", "a", "全部", "*"):
+        return main([game, "--unlock-all"])
+    return main([game, "--unlock", ach])
 
 
 def main(argv: list[str] | None = None) -> int:
     setup_console()
+    if argv is None and len(sys.argv) == 1 and sys.stdin and sys.stdin.isatty():
+        return run_wizard()
     args = build_parser().parse_args(argv)
+    if args.wizard:
+        return run_wizard()
     steam_path = steam_path_from_registry()
 
     if args.games:
