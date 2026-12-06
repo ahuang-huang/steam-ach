@@ -277,3 +277,7 @@ python steam_ach.py --self-test
 | `steam_ach_dll.txt` | 记住上次可用的 DLL，可随时删 |
 | `游戏别名.json` | 中文游戏名 → Steam 名的映射（用到才生成） |
 | `README.md` | 本文件 |
+
+---
+
+原始版本由原作者编写并授权整理发布；本仓库按原样提供，不附带任何担保。许可证见 `LICENSE`（MIT）。

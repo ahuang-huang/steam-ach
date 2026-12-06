@@ -1,0 +1,19 @@
+# Python 运行时生成
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 本机状态文件（含本机绝对路径，绝不能提交）
+steam_ach_dll.txt
+游戏别名.json
+
+# 日志与临时文件
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# 打包产物
+dist/
+build/
+*.spec

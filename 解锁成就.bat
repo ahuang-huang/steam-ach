@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+chcp 936 >nul 2>nul
 title steam_ach
 
 set "PY="
@@ -10,29 +11,29 @@ if not defined PY (
 )
 if not defined PY goto :nopython
 
-rem If there are arguments, run as a normal command line.
+rem 带参数时按普通命令行处理
 if not "%~1"=="" goto :run
 
 echo.
-echo   ===== Steam achievement wizard =====
+echo   ===== Steam 成就直通 · 向导 =====
 echo.
-echo   Press Enter on an empty line to quit.
+echo   输入行直接回车 = 退出
 echo.
 
 set "GAME="
-set /p "GAME=   1) Game name or AppID: "
-if not defined GAME goto :end
+set /p "GAME=   1) 游戏名或 AppID: "
+if "%GAME%"=="" goto :end
 
 echo.
 %PY% "%~dp0steam_ach.py" "%GAME%" --list
 if errorlevel 1 goto :end
 
 echo.
-echo   Tip: you can do several at once --  3,7,9   or   1-5   or   all (everything)
+echo   提示：可以一次填多个 ——  3,7,9   或   1-5   或   all（全部）
 echo.
 set "ACH="
-set /p "ACH=   2) Achievements (Enter = quit): "
-if not defined ACH goto :end
+set /p "ACH=   2) 要解锁的成就（回车 = 退出）: "
+if "%ACH%"=="" goto :end
 
 echo.
 if /i "%ACH%"=="all" (
@@ -51,9 +52,9 @@ goto :end
 
 :nopython
 echo.
-echo   Python not found. Please install 64-bit Python 3.9+ from
+echo   没找到 Python。请先安装 64 位 Python 3.9 或更新版本：
 echo   https://www.python.org/downloads/
-echo   and tick "Add python.exe to PATH".
+echo   安装时记得勾选 "Add python.exe to PATH"。
 echo.
 pause
 
